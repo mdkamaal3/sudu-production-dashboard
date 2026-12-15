@@ -1,9 +1,17 @@
 
 import { defineStore } from 'pinia';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
+const API_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 
 const PAGE_SIZE = 100;
+
+const EMPTY_SUMMARY = {
+  total: 0,
+  pending: 0,
+  inProgress: 0,
+  completed: 0
+};
 
 // API request helper
 async function request(path, options = {}) {
@@ -44,10 +52,14 @@ function sortOrders(orders) {
 export const useOrdersStore = defineStore('orders', {
   state: () => ({
     orders: [],
+
     totalOrders: 0,
     pageSize: PAGE_SIZE,
     offset: 0,
     hasMore: false,
+
+    // Counts for every order in the database
+    summary: { ...EMPTY_SUMMARY },
 
     loading: false,
     loadingMore: false,
@@ -57,22 +69,38 @@ export const useOrdersStore = defineStore('orders', {
 
   getters: {
     // Total orders available in the database
-    total: state => state.totalOrders,
+    total: state => state.summary.total,
 
     // Number of orders currently loaded
     loadedCount: state => state.orders.length,
 
-    inProgress: state =>
-      state.orders.filter(order => order.status === 'In Progress').length,
+    // Database-wide status counts
+    pending: state => state.summary.pending,
 
-    completed: state =>
-      state.orders.filter(order => order.status === 'Completed').length,
+    inProgress: state => state.summary.inProgress,
 
-    pending: state =>
-      state.orders.filter(order => order.status === 'Pending').length
+    completed: state => state.summary.completed
   },
 
   actions: {
+    // Update summary using the backend response
+    updateSummary(summary, fallbackTotal = 0) {
+      if (!summary) {
+        this.summary = {
+          ...EMPTY_SUMMARY,
+          total: fallbackTotal
+        };
+        return;
+      }
+
+      this.summary = {
+        total: Number(summary.total) || 0,
+        pending: Number(summary.pending) || 0,
+        inProgress: Number(summary.inProgress) || 0,
+        completed: Number(summary.completed) || 0
+      };
+    },
+
     // Fetch the first page of production orders
     async fetchOrders() {
       this.loading = true;
@@ -85,9 +113,17 @@ export const useOrdersStore = defineStore('orders', {
 
         this.orders = sortOrders(result.data || []);
 
-        this.totalOrders = result.pagination.total;
-        this.offset = this.orders.length;
+        this.totalOrders = Number(result.pagination?.total) || 0;
 
+        this.updateSummary(
+          result.summary,
+          this.totalOrders
+        );
+
+        // Keep total count consistent with pagination
+        this.totalOrders = this.summary.total;
+
+        this.offset = this.orders.length;
         this.hasMore = this.offset < this.totalOrders;
 
         return true;
@@ -129,7 +165,14 @@ export const useOrdersStore = defineStore('orders', {
           ...uniqueOrders
         ]);
 
-        this.totalOrders = result.pagination.total;
+        this.totalOrders = Number(result.pagination?.total) || 0;
+
+        this.updateSummary(
+          result.summary,
+          this.totalOrders
+        );
+
+        this.totalOrders = this.summary.total;
 
         // Advance by the actual number of records returned
         this.offset += newOrders.length;
@@ -159,7 +202,8 @@ export const useOrdersStore = defineStore('orders', {
         const refreshed = await this.fetchOrders();
 
         if (!refreshed) {
-          this.error = 'Order created, but refreshing the order list failed.';
+          this.error =
+            'Order created, but refreshing the order list failed.';
         }
 
         return true;
@@ -171,6 +215,7 @@ export const useOrdersStore = defineStore('orders', {
       }
     },
 
+    // Update an order's status
     async updateStatus(order) {
       this.error = '';
 
@@ -189,12 +234,40 @@ export const useOrdersStore = defineStore('orders', {
           })
         });
 
+        const updatedOrder = result.data;
+
         const index = this.orders.findIndex(
-          item => item.id === order.id
+          item => item.id === updatedOrder.id
         );
 
         if (index !== -1) {
-          this.orders[index] = result.data;
+          // Adjust database-wide summary counts
+          const previousStatus = this.orders[index].status;
+
+          if (
+            previousStatus !== updatedOrder.status
+          ) {
+            const statusKeys = {
+              Pending: 'pending',
+              'In Progress': 'inProgress',
+              Completed: 'completed'
+            };
+
+            const previousKey = statusKeys[previousStatus];
+            const nextKey = statusKeys[updatedOrder.status];
+
+            if (previousKey && nextKey) {
+              this.summary[previousKey] = Math.max(
+                0,
+                this.summary[previousKey] - 1
+              );
+
+              this.summary[nextKey] += 1;
+            }
+          }
+
+          this.orders[index] = updatedOrder;
+          this.orders = sortOrders(this.orders);
         }
 
         return true;
