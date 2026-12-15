@@ -1,3 +1,4 @@
+
 const STATUSES = ['Pending', 'In Progress', 'Completed'];
 
 export function validateNewOrder(body = {}) {
@@ -20,17 +21,17 @@ export function validateNewOrder(body = {}) {
       'Product name is required (maximum 120 characters).';
   }
 
-  if (!Number.isInteger(quantity) || quantity <= 0) {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) {
     errors.quantity =
       'Quantity must be a positive whole number.';
   }
 
+  const parsedDate = new Date(`${dueDate}T00:00:00.000Z`);
+
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
-    Number.isNaN(Date.parse(`${dueDate}T00:00:00Z`)) ||
-    new Date(`${dueDate}T00:00:00Z`)
-      .toISOString()
-      .slice(0, 10) !== dueDate
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== dueDate
   ) {
     errors.dueDate =
       'Due date must be a valid date in YYYY-MM-DD format.';
@@ -49,16 +50,25 @@ export function validateNewOrder(body = {}) {
 export function createOrderRouter(db, express) {
   const router = express.Router();
 
+  // GET all orders with pagination and database summary
   router.get('/', (req, res) => {
+    const parsedLimit = Number(req.query.limit);
+    const parsedOffset = Number(req.query.offset);
+
     const limit = Math.min(
-      Math.max(Number.parseInt(req.query.limit, 10) || 100, 1),
+      Math.max(
+        Number.isInteger(parsedLimit) && parsedLimit > 0
+          ? parsedLimit
+          : 100,
+        1
+      ),
       500
     );
 
-    const offset = Math.max(
-      Number.parseInt(req.query.offset, 10) || 0,
-      0
-    );
+    const offset =
+      Number.isSafeInteger(parsedOffset) && parsedOffset >= 0
+        ? parsedOffset
+        : 0;
 
     const rows = db.prepare(`
       SELECT *
@@ -67,25 +77,31 @@ export function createOrderRouter(db, express) {
       LIMIT ? OFFSET ?
     `).all(limit, offset);
 
-    const total = db.prepare(`
-      SELECT COUNT(*) AS count
+    const summary = db.prepare(`
+      SELECT
+        COUNT(*) AS total,
+        COUNT(CASE WHEN status = 'Pending' THEN 1 END) AS pending,
+        COUNT(CASE WHEN status = 'In Progress' THEN 1 END) AS inProgress,
+        COUNT(CASE WHEN status = 'Completed' THEN 1 END) AS completed
       FROM production_orders
-    `).get().count;
+    `).get();
 
     res.json({
       data: rows,
       pagination: {
         limit,
         offset,
-        total
-      }
+        total: summary.total
+      },
+      summary
     });
   });
 
+  // CREATE a new production order
   router.post('/', (req, res) => {
     const { errors, value } = validateNewOrder(req.body);
 
-    if (Object.keys(errors).length) {
+    if (Object.keys(errors).length > 0) {
       return res.status(400).json({
         error: 'Validation failed',
         details: errors
@@ -108,15 +124,15 @@ export function createOrderRouter(db, express) {
       WHERE id = ?
     `).get(result.lastInsertRowid);
 
-    res.status(201).json({
+    return res.status(201).json({
       data: order
     });
   });
 
+  // UPDATE an order's status
   router.patch('/:id', (req, res) => {
     const rawId = req.params.id;
 
-    // Strictly validate order ID format
     if (!/^[1-9]\d*$/.test(rawId)) {
       return res.status(400).json({
         error: 'A valid order ID is required.'
@@ -133,7 +149,6 @@ export function createOrderRouter(db, express) {
 
     const { status } = req.body || {};
 
-    // Validate production order status
     if (!STATUSES.includes(status)) {
       return res.status(400).json({
         error: `Status must be one of: ${STATUSES.join(', ')}.`
@@ -146,7 +161,7 @@ export function createOrderRouter(db, express) {
       WHERE id = ?
     `).run(status, id);
 
-    if (!result.changes) {
+    if (result.changes === 0) {
       return res.status(404).json({
         error: 'Production order not found.'
       });
@@ -158,7 +173,7 @@ export function createOrderRouter(db, express) {
       WHERE id = ?
     `).get(id);
 
-    res.json({
+    return res.json({
       data: updatedOrder
     });
   });
