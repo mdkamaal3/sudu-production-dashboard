@@ -185,7 +185,7 @@ SQLite is appropriate for a compact assessment and a single-instance prototype, 
 - New orders start as `Pending`; the dashboard cycles status in the order Pending → In Progress → Completed → Pending for demo purposes. A real manufacturing workflow would normally restrict reopening/completion transitions by role and business rules.
 - Dates are stored as ISO date strings (`YYYY-MM-DD`) and treated as calendar dates, not timestamps.
 - Authentication is optional in the brief and is not implemented in this prototype. The demo avatar is decorative and does not represent an authenticated user.
-- The priority score, deployment and external integrations are not included; core CRUD behaviour, validation, tests and architecture documentation take priority.
+- The priority score, deployment and external integrations are not included; core create, read and update workflows, validation, tests and architecture documentation take priority.
 - The sample seed data is illustrative only and can be removed from the local database.
 
 ## Business value for non-technical stakeholders
@@ -198,7 +198,7 @@ AI assistance was used during development and documentation. The following recor
 
 ### Instance 1 — Requirements interpretation and implementation plan
 
-**Exact prompt provided:**
+**Representative prompt:**
 
 > Full Stack Developer Pre-Task: Build a Production Order Dashboard for SuDu AI's ERP platform. Use Vue.js (Vue 3 preferred), Node.js/Express and a lightweight database. Implement GET /api/orders, POST /api/orders and PATCH /api/orders/:id; validate positive quantity and due date; include at least two backend unit tests; document architecture, scalability, assumptions, business alignment and AI usage.
 
@@ -216,13 +216,3 @@ AI assistance was used during development and documentation. The following recor
 
 **How it was used:** The generated scaffold was incorporated and adapted into this repository. The developer should install dependencies, run the test suite, review the implementation, and make any final changes before submission. AI assistance does not replace the candidate's responsibility to understand and explain the code.
 
-## Candidate review before submission
-
-- [ ] Install backend and frontend dependencies and run the app locally.
-- [ ] Run `npm test` in the backend and confirm all tests pass.
-- [ ] Run `npm run build` in the frontend.
-- [ ] Review every file and be ready to explain the architecture, validation and trade-offs.
-- [ ] Replace sample data if desired; do not commit `.env`, `node_modules` or a local database file.
-- [ ] Create a **public** GitHub repository and push the project source.
-- [ ] Open the repository in a private/incognito browser window to confirm it is publicly accessible.
-- [ ] Submit the repository URL only through the SuDu AI assessment submission form.
