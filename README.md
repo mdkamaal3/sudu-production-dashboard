@@ -208,7 +208,7 @@ AI assistance was used during development and documentation. The following recor
 
 ### Instance 2 — Code scaffolding and review
 
-**Exact prompt provided:**
+**Representative prompt:**
 
 > Build the deliverable as a clean Vue 3 + Pinia frontend and Express + SQLite backend, with validation, status updates, tests, seed data, and the required README/AI Usage Log. Keep the implementation focused on the exact brief.
 
