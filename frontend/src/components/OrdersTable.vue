@@ -1,14 +1,25 @@
 
 <script setup>
+import { ref } from 'vue';
 import { useOrdersStore } from '../stores/orders';
 
 const store = useOrdersStore();
 
+const updatingOrderId = ref(null);
+const actionError = ref('');
+const paginationError = ref('');
+
 function formatDate(value) {
-  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
+  if (!value) return '—';
+
+  const date = new Date(`${value}T00:00:00`);
+
+  if (Number.isNaN(date.getTime())) return '—';
+
+  return date.toLocaleDateString(undefined, {
     day: '2-digit',
     month: 'short',
-    year: 'numeric'
+    year: 'numeric',
   });
 }
 
@@ -19,6 +30,35 @@ function actionLabel(status) {
       ? 'Complete order'
       : 'Reopen order';
 }
+
+async function changeStatus(order) {
+  if (updatingOrderId.value !== null) return;
+
+  updatingOrderId.value = order.id;
+  actionError.value = '';
+
+  try {
+    await store.updateStatus(order);
+  } catch (error) {
+    actionError.value =
+      error?.message || `Unable to update order #${order.id}. Please try again.`;
+  } finally {
+    updatingOrderId.value = null;
+  }
+}
+
+async function loadMore() {
+  if (store.loadingMore || !store.hasMore) return;
+
+  paginationError.value = '';
+
+  try {
+    await store.loadMoreOrders();
+  } catch (error) {
+    paginationError.value =
+      error?.message || 'Unable to load more orders. Please try again.';
+  }
+}
 </script>
 
 <template>
@@ -28,12 +68,22 @@ function actionLabel(status) {
         <span class="eyebrow">LIVE OVERVIEW</span>
         <h2 id="orders-title">Production orders</h2>
       </div>
-      <span class="count-pill">
+
+      <span class="count-pill" aria-live="polite">
         {{ store.loadedCount }} of {{ store.total }} loaded
       </span>
     </div>
 
-    <div v-if="store.loading" class="empty-state">
+    <p
+      v-if="actionError"
+      class="error-text"
+      role="alert"
+      aria-live="polite"
+    >
+      {{ actionError }}
+    </p>
+
+    <div v-if="store.loading" class="empty-state" role="status">
       Loading production orders…
     </div>
 
@@ -41,13 +91,13 @@ function actionLabel(status) {
       v-else-if="!store.orders.length"
       class="empty-state"
     >
-      <span class="empty-icon">▤</span>
+      <span class="empty-icon" aria-hidden="true">▤</span>
       <strong>No production orders yet</strong>
       <span>Create your first order to get started.</span>
     </div>
 
     <template v-else>
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0" aria-label="Scrollable production orders table">
         <table>
           <thead>
             <tr>
@@ -76,7 +126,7 @@ function actionLabel(status) {
               </td>
 
               <td>
-                {{ order.quantity.toLocaleString() }} units
+                {{ Number(order.quantity).toLocaleString() }} units
               </td>
 
               <td>
@@ -84,7 +134,8 @@ function actionLabel(status) {
                   class="status"
                   :class="order.status.toLowerCase().replace(' ', '-')"
                 >
-                  <i></i>{{ order.status }}
+                  <i aria-hidden="true"></i>
+                  {{ order.status }}
                 </span>
               </td>
 
@@ -92,11 +143,18 @@ function actionLabel(status) {
 
               <td>
                 <button
+                  type="button"
                   class="text-button"
+                  :disabled="updatingOrderId !== null"
                   :aria-label="`${actionLabel(order.status)} for order ${order.id}`"
-                  @click="store.updateStatus(order)"
+                  :aria-busy="updatingOrderId === order.id"
+                  @click="changeStatus(order)"
                 >
-                  {{ actionLabel(order.status) }}
+                  {{
+                    updatingOrderId === order.id
+                      ? 'Updating…'
+                      : actionLabel(order.status)
+                  }}
                 </button>
               </td>
             </tr>
@@ -105,16 +163,25 @@ function actionLabel(status) {
       </div>
 
       <div
-        v-if="store.hasMore"
+        v-if="store.hasMore || paginationError"
         class="pagination-controls"
       >
+        <p
+          v-if="paginationError"
+          class="error-text"
+          role="alert"
+        >
+          {{ paginationError }}
+        </p>
+
         <button
+          v-if="store.hasMore"
           type="button"
           class="text-button"
           :disabled="store.loadingMore"
-          @click="store.loadMoreOrders()"
+          @click="loadMore"
         >
-          {{ store.loadingMore ? 'Loading…' : 'Load more orders' }}
+          {{ store.loadingMore ? 'Loading…' : paginationError ? 'Retry loading orders' : 'Load more orders' }}
         </button>
       </div>
     </template>
